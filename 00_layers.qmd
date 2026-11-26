@@ -81,11 +81,37 @@ ggplot() +
     title = "Protected areas in Belize per Year"
   ) +
   theme_void()
-  
+ 
+# checking in km2 how much forest lost each year (I think...) 
+?global
+no_cell <- global(loss, "sum", na.rm = TRUE)
+conversion <- (0.002500000/0.01 * 1.1)*(0.002500000/0.01 * 1.1)
+no_cell['km2'] <- no_cell['sum']*conversion
+
+# given solution 
+tibble(year = 2001:2023, lost = global(loss, "sum", na.rm = TRUE)[[1]]) |>
+  ggplot(aes(year, lost)) + geom_line() +
+  labs(x = NULL, y = "Forest lost (cell-area units)")
+
 
 ```
 
+```{r}
 
+# Where was forest lost between 2006 and 2023? Sum those layers and map them with the parks on top.
+
+# filter loss between 2006 and 2023, sum layers 
+loss_df <- sum(loss[[paste0("loss_", 2006:2023)]]) |> as.data.frame(xy = TRUE) |> rename(share = 3)
+ggplot() +
+  geom_raster(data = loss_df, aes(x, y, fill = share)) +
+  geom_sf(data = pa, fill = NA, colour = "grey30") +
+  scale_fill_distiller(palette = "YlOrRd", direction = 1) +
+  coord_sf(expand = FALSE) +
+  labs(fill = "Share lost\n2006–2023") +
+  theme_void()
+
+
+```
 
 ::: {.callout-note title="Solution" collapse="true"}
 ```{r}
@@ -117,20 +143,31 @@ Are parks where the frontier is, or away from it? What does that mean for a naiv
 Each raster has its own grid, so we make one common grid and move every layer onto it. `terra` is the tool for this step; after it we only use dplyr and ggplot2.
 
 ::: {.callout-note title="Your task"}
-1.  `aggregate()` `forest` and `loss` by a factor of 3 (\~800 m) so each cell holds shares.
+1.  `aggregate()` `forest` and `loss` by a `factor` of 3 (\~800 m) so each cell holds shares.
 2.  `rasterize()` the parks onto that grid with the **earliest** designation year per cell (`field`, `fun`).
 3.  Put elevation on the same grid with `project()`. Which `method` for a continuous variable on a coarser grid?
 4.  Add the other covariates: slope (`terrain()`), km to the nearest major road (`rasterize()` the roads, then `distance()`), population (`project()`), and district (`rasterize()` with `field = "NAME_1"`).
 :::
 
+\
+
 ```{r}
 #| label: grid-task
 #| eval: false
-x <- aggregate(c(forest, loss), ___, mean)
-x$pa_year   <- rasterize(vect(pa), x, field = ___, fun = ___)
-x$elev      <- project(elev, x, method = ___)
+
+# aggregate() forest and loss by a factor of 3 (~800 m) so each cell holds shares
+x <- aggregate(c(forest, loss), 3, mean)
+
+# rasterize() the parks onto that grid with the earliest designation year per cell
+x$pa_year   <- rasterize(vect(pa), x, field = "STATUS_YR", fun =  "min")
+
+
+# Put elevation on the same grid with project()
+x$elev      <- project(elev, x, method = "average")
+
+# add other variables
 x$slope     <- project(terrain(___, "slope"), x, method = "average")
-x$dist_road <- distance(rasterize(vect(roads), ___)) / 1000
+x$dist_road <- distance(rasterize(vect(roads), x)) / 1000
 x$pop       <- project(___, x, method = "average")
 x$district  <- rasterize(vect(districts), x, field = ___)
 ```
